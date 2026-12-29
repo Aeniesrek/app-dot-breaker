@@ -1,0 +1,64 @@
+<!doctype html>
+<!--
+  ドット崩し（試作）の画面。
+    絵のデータ → art.js（tools/make_art.py が生成）
+    ゲームロジック → core.js（DOM 非依存）
+    地形と演出の描画（WebGL2） → render.js
+    カメラ・入力・効果音・ショップ UI → main.js
+    スタイル → style.css
+  file:// で直接開いても動作するよう、モジュールは使わず相対パスで読み込む。
+-->
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>ドット崩し（試作）</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="wrap">
+    <div class="play">
+      <div class="field-wrap" id="field-wrap">
+        <canvas id="field" width="800" height="800" aria-label="ゲーム画面"></canvas>
+        <div id="toast" class="toast"></div>
+        <!-- カメラ操作（ホイール／ピンチで拡大縮小、ドラッグで移動。📷 で自動追従に戻す） -->
+        <div class="cam-ctrl">
+          <button id="cam-in" class="icon-btn" title="ちかづく">＋</button>
+          <button id="cam-out" class="icon-btn" title="はなれる">－</button>
+          <button id="cam-auto" class="icon-btn on" title="じどうで おいかける">📷</button>
+        </div>
+        <div id="loading" class="loading">せかいを つくっています…</div>
+      </div>
+      <div class="side">
+        <header class="hud">
+          <div class="coins"><span class="coin-icon">🪙</span><b id="coins">0</b><small id="rate">+0/びょう</small></div>
+          <div class="stage-info">
+            <div class="stage-name">せかい <b id="stage-no">1</b>：<span id="pic-name">？？？</span></div>
+            <div class="bar"><div id="bar-fill"></div></div>
+            <div class="left">こわしたピクセル <b id="destroyed">0</b> / <span id="total">0</span>　（<b id="pct">0</b>%）</div>
+          </div>
+          <div class="hud-buttons">
+            <button id="mute" class="icon-btn" title="おと">🔊</button>
+            <button id="reset" class="icon-btn" title="さいしょから">🔄</button>
+          </div>
+        </header>
+        <section class="shop" id="shop">
+          <!-- 絵の完成時だけ表示（絵に重ならないよう、ゲーム画面の外に置く） -->
+          <div id="reveal" class="reveal hidden">
+            <div class="reveal-title">🎉 せかいの え が かんせい！ 🎉</div>
+            <div class="reveal-name" id="reveal-name"></div>
+            <div class="reveal-art" id="reveal-art"></div>
+            <button id="next" class="big-btn">つぎの せかい へ ▶</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="art.js"></script>
+  <script src="core.js"></script>
+  <script src="render.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
