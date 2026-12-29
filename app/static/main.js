@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const { Game, BALLS, BALL_IDS, SKILLS, W, H, ARENA_R, ART_UNIT } = window.DotCore;
+  const { Game, BALLS, BALL_IDS, BALL_RANK, RANK_POWER, SKILLS, W, H, ARENA_R, ART_UNIT } = window.DotCore;
   const { createRenderer, LUT_ROWS, GLOW_STEPS } = window.DotRender;
   const ART_GRID = window.DotArt.GRID;
   const SAVE_KEY = 'dotbreaker.proto.v7';
@@ -31,6 +31,8 @@
 
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Math.floor(n).toLocaleString('ja-JP');
+  /** 倍率の表示。小さいうちは、少しの伸びも分かるよう細かく出す */
+  const fmtMul = (x) => (x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : fmtShort(x));
   /** 大きな数を「万・億・兆」で短く表示する（例: 1480137 → 148万） */
   const fmtShort = (n) => {
     n = Math.floor(n);
@@ -372,8 +374,8 @@
     const bolts = [];
     const MAX_DEBRIS = 2500;
     const beams = [];
-    const MAX_BOLTS = 24;
-    const MAX_BOLT_SEGS = 30;
+    const MAX_BOLTS = 18;
+    const MAX_BOLT_SEGS = 18;
     const MAX_BEAMS = 40;
     const BOLT_COLOR = rgba(190, 240, 255), CRIT_COLOR = rgba(255, 120, 90), GOLD_COLOR = rgba(255, 226, 90), BEAM_COLOR = rgba(205, 160, 255);
     let shake = 0;
@@ -577,6 +579,10 @@
       Sfx.init();
       if (game.buy(id)) {
         Sfx.buy();
+        if (BALLS[id] && game.owned[id] % BALL_RANK === 0) {
+          toast(`${BALLS[id].icon} ${game.owned[id]}こ！ ちから ${RANK_POWER}ばい！`);
+          Sfx.milestone();
+        }
         updateUi();
         return true;
       }
@@ -626,6 +632,15 @@
     const treeCoins = tree.querySelector('.tree-coins b');
     const treeInfo = tree.querySelector('.tree-info');
     const nodes = {};
+    /** これまでの強化で効果が何倍になったかと、次の1段で何倍になるか */
+    function growthText(k) {
+      const level = game.count(k.id), gain = game.stepGain(k.id);
+      if (!gain) return '';
+      const total = Math.pow(gain, level - (k.first ? 1 : 0)); // first のあるスキルは1段目を基準にする
+      const now = gain < 1 ? `いま ${Math.round(total * 100)}%の ねだん` : `いま ${fmtMul(total)}ばい`;
+      if (game.isMaxed(k.id)) return `　${now}`;
+      return gain < 1 ? `　${now} → つぎ ${Math.round(total * gain * 100)}%` : `　${now} → つぎ ${fmtMul(total * gain)}ばい`;
+    }
     for (const k of SKILLS) {
       let line = null;
       if (k.parent) {
@@ -643,7 +658,7 @@
       holdToBuy(n, () => {
         if (!game.isAvailable(k.id)) { treeInfo.textContent = '🔒 まえの スキルを とると ひらくよ'; return false; }
         const ok = tryBuy(k.id);
-        treeInfo.textContent = `${k.icon} ${k.label}：${k.desc}` + (ok ? '　✨ゲット！' : game.isMaxed(k.id) ? (k.grow ? '（MAX・つぎの せかいで じょうげんが あがる）' : '（MAX）') : '　🪙たりない');
+        treeInfo.textContent = `${k.icon} ${k.label}：${k.desc}${growthText(k)}` + (ok ? '　✨ゲット！' : game.isMaxed(k.id) ? (k.grow ? '（MAX・つぎの せかいで じょうげんが あがる）' : '（MAX）') : '　🪙たりない');
         if (ok) { n.classList.add('got'); setTimeout(() => n.classList.remove('got'), 300); }
         return ok;
       });
@@ -712,7 +727,7 @@
         const { b, own, pr, ds, item } = shopButtons[id];
         const avail = game.isAvailable(id);
         b.classList.toggle('locked', !avail);
-        ds.textContent = avail ? item.desc : '🔒 スキルツリーで かいほう';
+        ds.textContent = avail ? (game.count(id) ? `あと ${game.toNextRank(id)}こで ちから ${RANK_POWER}ばい` : item.desc) : '🔒 スキルツリーで かいほう';
         own.textContent = avail ? `×${game.count(id)}` : '';
         pr.textContent = !avail ? '' : game.isMaxed(id) ? 'MAX' : `🪙${fmtShort(game.cost(id))}`;
         const can = game.canBuy(id);

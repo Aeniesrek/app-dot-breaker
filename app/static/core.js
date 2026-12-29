@@ -36,80 +36,86 @@
   const STALL_SECONDS = 20;
 
   const BASE_SPEED = 25;       // セル/秒
+  const MAX_BALL_SPEED = 2000; // ボールの速さの上限（セル/秒）。処理量を抑えるため、超えた分はそのボールの威力に上乗せする
   // 掘った量が増えるほど玉を速くする（カメラが引いても画面上の速さがおおむね一定に見えるように）。
   // 倍率 = (sqrt(破壊数) / TRAVEL_REF) ^ TRAVEL_EXP（1 未満にはしない）。TRAVEL_REF は main.js の自動カメラが引き始める破壊数の平方根に合わせる
-  const SPD_STEP = 1.05;     // スピードUP 1段あたりの速さの倍率
   const TRAVEL_REF = 27;
   const TRAVEL_EXP = 0.45;
   const START_BALLS = 1;
-  const POWER_STEP = 1.04;     // パワーUP 1段あたり、(1 + 段数) に加えて掛かる威力の倍率
-  const STAGE2_HP = 600;       // 世界2の耐久値の倍率（世界1で強化が進んでいるぶん大きく上げる）
+  const BALL_RANK = 10;        // 同じ種類の玉をこの数だけ集めるごとに、その種類の威力が RANK_POWER 倍になる
+  const RANK_POWER = 1.5;
+  const STAGE2_HP = 1.5e6;    // 世界2の耐久値の倍率（世界1で強化が進んでいるぶん大きく上げる）
   const LATER_TOUGH_EXP = 0.5; // 世界2以降、tough に掛ける指数
-  const STAGE_HP_GROWTH = 4;   // 世界3以降、世界ごとに掛かる耐久値の倍率
+  const STAGE_HP_GROWTH = 3000; // 世界3以降、世界ごとに掛かる耐久値の倍率
   const REWARD_EXP = 0.5;       // 報酬 = 地層の hp^REWARD_EXP × 世界ごとの倍率
-  const STAGE2_REWARD = 24;     // 世界2の報酬の倍率
-  const STAGE_REWARD_GROWTH = 8; // 世界3以降、世界ごとに掛かる報酬の倍率
+  const STAGE2_REWARD = 40;    // 世界2の報酬の倍率
+  const STAGE_REWARD_GROWTH = 40; // 世界3以降、世界ごとに掛かる報酬の倍率
   const MAX_BALLS_PER_TYPE = 1500;
-  const MAX_HP = 4294967295;   // 耐久値は Uint32 で保持する
 
   // 地層。hp=報酬の基準、tough=耐久値の追加倍率（報酬は増えない）、h/s/l=色の基準（HSL）、turn=明るい色と暗い色の色相のずれ。
   // 耐久値 = hp * tough * ステージ倍率。ノイズ＋中心からの距離の値が小さい順に割り当てる
   const MATERIALS = [
     { name: 'すな', hp: 1, tough: 1, h: 38, turn: 8, s: 0.60, l: 0.64, until: 0.42 },
-    { name: 'ねんど', hp: 4, tough: 24, h: 14, turn: 8, s: 0.66, l: 0.51, until: 0.66 },
-    { name: 'いし', hp: 12, tough: 400, h: 204, turn: -10, s: 0.45, l: 0.47, until: 0.86 },
-    { name: 'けっしょう', hp: 40, tough: 3000, h: 286, turn: 10, s: 0.60, l: 0.59, until: 9 },
+    { name: 'ねんど', hp: 4, tough: 150, h: 14, turn: 8, s: 0.66, l: 0.51, until: 0.66 },
+    { name: 'いし', hp: 12, tough: 5000, h: 204, turn: -10, s: 0.45, l: 0.47, until: 0.86 },
+    { name: 'けっしょう', hp: 40, tough: 25000, h: 286, turn: 10, s: 0.60, l: 0.59, until: 9 },
   ];
 
   // ボールの種類。radius=当たった周囲を壊す半径（セル。強化で大きくはならない）。価格 = base * mul^所持数
   const BALLS = {
-    normal: { icon: '⚪', label: 'ふつうの玉', desc: 'ポンポン はねる', color: '#ffffff', speed: 1.0, radius: 0.6, base: 8, mul: 1.13, unlock: null },
-    pierce: { icon: '⭐', label: 'つらぬき玉', desc: 'ピクセルを ずぶずぶ つらぬく', color: '#ffe14d', speed: 1.1, radius: 0.6, base: 300, mul: 1.14, unlock: 'u_pierce' },
-    line: { icon: '➕', label: 'まっすぐ玉', desc: 'たて・よこに まっすぐ ほりすすむ', color: '#c08cff', speed: 1.5, radius: 0.6, base: 300, mul: 1.14, unlock: 'u_line' },
-    thunder: { icon: '⚡', label: 'かみなり玉', desc: 'あたると いなずまが はしって まわりを こわす', color: '#7fd8ff', speed: 1.0, radius: 0.6, base: 6000, mul: 1.16, unlock: 'u_thunder' },
-    poison: { icon: '🧪', label: 'どく玉', desc: 'どくが じわじわ ひろがって けずる', color: '#5cff7a', speed: 0.95, radius: 0.6, base: 25000, mul: 1.17, unlock: 'u_poison' },
+    normal: { icon: '⚪', label: 'ふつうの玉', desc: 'ポンポン はねる', color: '#ffffff', speed: 1.0, radius: 0.6, base: 8, mul: 1.21, unlock: null },
+    pierce: { icon: '⭐', label: 'つらぬき玉', desc: 'ピクセルを ずぶずぶ つらぬく', color: '#ffe14d', speed: 1.1, radius: 0.6, base: 300, mul: 1.23, unlock: 'u_pierce' },
+    line: { icon: '➕', label: 'まっすぐ玉', desc: 'たて・よこに まっすぐ ほりすすむ', color: '#c08cff', speed: 1.5, radius: 0.6, base: 300, mul: 1.23, unlock: 'u_line' },
+    thunder: { icon: '⚡', label: 'かみなり玉', desc: 'あたると いなずまが はしって まわりを こわす', color: '#7fd8ff', speed: 1.0, radius: 0.6, base: 6000, mul: 1.26, unlock: 'u_thunder' },
+    poison: { icon: '🧪', label: 'どく玉', desc: 'どくが じわじわ ひろがって けずる', color: '#5cff7a', speed: 0.95, radius: 0.6, base: 25000, mul: 1.28, unlock: 'u_poison' },
   };
   const BALL_IDS = Object.keys(BALLS);
 
   /*
    * スキルツリー。parent のスキルを1以上にすると取得できる。x, y はツリー画面上の位置（0〜100）。
    * 価格 = base * mul^現在レベル。max = 上限、grow = 世界を1つクリアするごとに増える上限
+   * 効果 = 1段ごとに必ず step 倍になる（値段だけが上がって伸びが小さくなるのを防ぐため、足し算にはしない）。
+   *   first なし：0段で1倍、n段で step^n 倍
+   *   first あり：0段では効果なし、1段目が first、以降 step 倍ずつ（確率・回数・頻度）
    */
   const SKILLS = [
     { id: 'root', parent: null, x: 50, y: 50, icon: '🌱', label: 'はじまり', desc: 'ここから スキルが のびていく', max: 1, base: 0, mul: 1 },
     // 上：はやさ
-    { id: 'spd', parent: 'root', x: 50, y: 36, icon: '💨', label: 'スピードUP', desc: 'ぜんぶの玉が 5% はやくなる', max: 40, grow: 10, base: 40, mul: 1.42 },
-    { id: 'homing', parent: 'spd', x: 54, y: 22, icon: '🎯', label: 'ねらいうち', desc: 'せんや かべに はねかえると ピクセルの ほうへ むかう', max: 10, base: 1500, mul: 1.5 },
-    { id: 'accel', parent: 'spd', x: 41, y: 22, icon: '🔥', label: 'れんぞくヒット', desc: 'ふつうの玉が こわすたびに どんどん はやくなる', max: 15, grow: 5, base: 600, mul: 1.4 },
-    { id: 'split', parent: 'accel', x: 41, y: 8, icon: '🫧', label: 'ぶんれつ', desc: 'ふつうの玉が こわしたとき ときどき ぶんしんが とびだす', max: 15, grow: 5, base: 4000, mul: 1.42 },
+    { id: 'spd', parent: 'root', x: 50, y: 36, icon: '💨', label: 'スピードUP', desc: 'ぜんぶの玉が 10% はやくなる', max: 20, grow: 6, step: 1.1, base: 40, mul: 1.59 },
+    { id: 'homing', parent: 'spd', x: 54, y: 22, icon: '🎯', label: 'ねらいうち', desc: 'せんや かべに はねかえると ピクセルの ほうへ むかう', max: 10, step: 1.28, first: 0.08, base: 1500, mul: 1.7 },
+    { id: 'accel', parent: 'spd', x: 41, y: 22, icon: '🔥', label: 'れんぞくヒット', desc: 'ふつうの玉が こわすたびに どんどん はやくなる', max: 15, grow: 6, step: 1.07, base: 600, mul: 1.56 },
+    { id: 'split', parent: 'accel', x: 41, y: 8, icon: '🫧', label: 'ぶんれつ', desc: 'ふつうの玉が こわしたとき ときどき ぶんしんが とびだす', max: 15, grow: 5, step: 1.22, first: 0.004, base: 4000, mul: 1.59 },
     // 左：コイン
-    { id: 'income', parent: 'root', x: 35, y: 50, icon: '🪙', label: 'コインUP', desc: 'もらえる コインが 5% ふえる', max: 60, grow: 20, base: 200, mul: 1.38 },
-    { id: 'gold', parent: 'income', x: 21, y: 42, icon: '✨', label: 'きんの ピクセル', desc: 'ときどき コイン 100ばいの ピクセルが でる', max: 20, grow: 10, base: 1500, mul: 1.38 },
-    { id: 'discount', parent: 'income', x: 21, y: 58, icon: '🏷️', label: 'おとくいさま', desc: 'ぜんぶの玉の ねだんが 3% やすくなる', max: 20, grow: 5, base: 2500, mul: 1.4 },
+    { id: 'income', parent: 'root', x: 35, y: 50, icon: '🪙', label: 'コインUP', desc: 'もらえる コインが 10% ふえる', max: 40, grow: 15, step: 1.1, base: 200, mul: 1.53 },
+    { id: 'gold', parent: 'income', x: 21, y: 42, icon: '✨', label: 'きんの ピクセル', desc: 'コイン 100ばいの ピクセルが でる。だんだん ふえて ねうちも あがる', max: 20, grow: 8, step: 1.21, first: 1, base: 1500, mul: 1.53 },
+    { id: 'discount', parent: 'income', x: 21, y: 58, icon: '🏷️', label: 'おとくいさま', desc: 'ぜんぶの玉の ねだんが 8% やすくなる', max: 15, grow: 5, step: 0.92, base: 2500, mul: 1.56 },
     // 右下：パワーとどく
-    { id: 'power', parent: 'root', x: 60, y: 64, icon: '💪', label: 'パワーUP', desc: 'かたい ピクセルも こわせる', max: 80, grow: 30, base: 100, mul: 1.33 },
-    { id: 'crit', parent: 'power', x: 60, y: 80, icon: '💢', label: 'かいしんの いちげき', desc: 'ときどき 5ばいの ちからで まわりごと こわす', max: 15, grow: 5, base: 3000, mul: 1.42 },
+    { id: 'power', parent: 'root', x: 60, y: 64, icon: '💪', label: 'パワーUP', desc: 'ぜんぶの玉の ちからが 30% つよくなる', max: 80, grow: 30, step: 1.3, base: 100, mul: 1.6 },
+    { id: 'crit', parent: 'power', x: 60, y: 80, icon: '💢', label: 'かいしんの いちげき', desc: 'ときどき 5ばいの ちからで まわりごと こわす', max: 15, grow: 5, step: 1.22, first: 0.01, base: 3000, mul: 1.6 },
     { id: 'u_poison', parent: 'power', x: 74, y: 64, icon: '🧪', label: 'どく玉', desc: 'どく玉が かえるように なる', max: 1, base: 25000, mul: 1 },
-    { id: 'poison_spread', parent: 'u_poison', x: 88, y: 56, icon: '🦠', label: 'どくの ひろがりUP', desc: 'どくが もっと ひろがる', max: 20, grow: 5, base: 30000, mul: 1.38 },
-    { id: 'poison_speed', parent: 'u_poison', x: 88, y: 71, icon: '⏩', label: 'どくの はやさUP', desc: 'どくが はやく けずる', max: 20, grow: 5, base: 30000, mul: 1.38 },
-    { id: 'poison_power', parent: 'u_poison', x: 74, y: 80, icon: '☠️', label: 'もうどく', desc: 'どくの ちからが つよくなる', max: 20, grow: 10, base: 30000, mul: 1.38 },
-    { id: 'poison_spore', parent: 'poison_speed', x: 88, y: 87, icon: '🍄', label: 'どくの ほうし', desc: 'どくが はなれた ところへ とびうつる', max: 10, base: 80000, mul: 1.45 },
+    { id: 'poison_spread', parent: 'u_poison', x: 88, y: 56, icon: '🦠', label: 'どくの ひろがりUP', desc: 'どくが もっと ひろがる', max: 20, grow: 5, step: 1.13, base: 30000, mul: 1.53 },
+    { id: 'poison_speed', parent: 'u_poison', x: 88, y: 71, icon: '⏩', label: 'どくの はやさUP', desc: 'どくが はやく けずる', max: 20, grow: 6, step: 1.08, base: 30000, mul: 1.53 },
+    { id: 'poison_power', parent: 'u_poison', x: 74, y: 80, icon: '☠️', label: 'もうどく', desc: 'どくの ちからが 15% つよくなる', max: 20, grow: 12, step: 1.15, base: 30000, mul: 1.53 },
+    { id: 'poison_spore', parent: 'poison_speed', x: 88, y: 87, icon: '🍄', label: 'どくの ほうし', desc: 'どくが はなれた ところへ とびうつる', max: 10, step: 1.29, first: 0.015, base: 80000, mul: 1.63 },
     // 右上：つらぬき玉とかみなり玉
     { id: 'u_pierce', parent: 'spd', x: 65, y: 36, icon: '⭐', label: 'つらぬき玉', desc: 'つらぬき玉が かえるように なる', max: 1, base: 200, mul: 1 },
-    { id: 'pierce_len', parent: 'u_pierce', x: 66, y: 22, icon: '📏', label: 'つらぬく ながさUP', desc: 'つらぬき玉が もっと ながく すすむ', max: 25, grow: 5, base: 1200, mul: 1.36 },
-    { id: 'pierce_ghost', parent: 'pierce_len', x: 66, y: 8, icon: '👻', label: 'せんぬけ', desc: 'つらぬき玉が こわせない せんを すりぬける ことがある', max: 5, base: 8000, mul: 1.9 },
+    { id: 'pierce_len', parent: 'u_pierce', x: 66, y: 22, icon: '📏', label: 'つらぬく ながさUP', desc: 'つらぬき玉が もっと ながく すすむ', max: 25, grow: 5, step: 1.12, base: 1200, mul: 1.5 },
+    { id: 'pierce_ghost', parent: 'pierce_len', x: 66, y: 8, icon: '👻', label: 'せんぬけ', desc: 'つらぬき玉が こわせない せんを すりぬける ことがある', max: 5, step: 1.5, first: 0.2, base: 8000, mul: 2.26 },
     { id: 'u_thunder', parent: 'u_pierce', x: 78, y: 36, icon: '⚡', label: 'かみなり玉', desc: 'かみなり玉が かえるように なる', max: 1, base: 5000, mul: 1 },
-    { id: 'thunder_r', parent: 'u_thunder', x: 91, y: 38, icon: '💥', label: 'らくらいの はんいUP', desc: 'いなずまが おちたところを ひろく こわす', max: 20, grow: 3, base: 9000, mul: 1.4 },
-    { id: 'thunder_n', parent: 'u_thunder', x: 91, y: 22, icon: '🌩️', label: 'いなずまの かずUP', desc: 'いなずまが ふえる', max: 20, grow: 3, base: 8000, mul: 1.4 },
-    { id: 'thunder_chain', parent: 'thunder_n', x: 91, y: 8, icon: '🔗', label: 'れんさ いなずま', desc: 'いなずまが つぎつぎ とびうつる', max: 10, base: 30000, mul: 1.6 },
-    { id: 'thunder_cd', parent: 'u_thunder', x: 78, y: 22, icon: '🔋', label: 'かみなり れんぱつ', desc: 'かみなり玉が つづけて ほうでん できる', max: 15, grow: 5, base: 12000, mul: 1.4 },
-    { id: 'storm', parent: 'thunder_cd', x: 78, y: 8, icon: '⛈️', label: 'てんらい', desc: 'そらから おおきな かみなりが おちてくる', max: 15, grow: 5, base: 25000, mul: 1.45 },
+    { id: 'thunder_r', parent: 'u_thunder', x: 91, y: 38, icon: '💥', label: 'らくらいの はんいUP', desc: 'いなずまが おちたところを ひろく こわす', max: 20, grow: 6, step: 1.06, base: 9000, mul: 1.56 },
+    { id: 'thunder_n', parent: 'u_thunder', x: 91, y: 22, icon: '🌩️', label: 'いなずまの かずUP', desc: 'いなずまが ふえる', max: 20, grow: 6, step: 1.1, base: 8000, mul: 1.56 },
+    { id: 'thunder_chain', parent: 'thunder_n', x: 91, y: 8, icon: '🔗', label: 'れんさ いなずま', desc: 'いなずまが つぎつぎ とびうつる', max: 10, step: 1.25, first: 1, base: 30000, mul: 1.84 },
+    { id: 'thunder_cd', parent: 'u_thunder', x: 78, y: 22, icon: '🔋', label: 'かみなり れんぱつ', desc: 'かみなり玉が つづけて ほうでん できる', max: 15, grow: 5, step: 1.08, base: 12000, mul: 1.56 },
+    { id: 'storm', parent: 'thunder_cd', x: 78, y: 8, icon: '⛈️', label: 'てんらい', desc: 'そらから おおきな かみなりが おちてくる', max: 15, grow: 5, step: 1.2, first: 1, base: 25000, mul: 1.63 },
     // 左下：まっすぐ玉
     { id: 'u_line', parent: 'root', x: 41, y: 64, icon: '➕', label: 'まっすぐ玉', desc: 'まっすぐ玉が かえるように なる', max: 1, base: 200, mul: 1 },
-    { id: 'line_speed', parent: 'u_line', x: 27, y: 73, icon: '🚀', label: 'まっすぐ玉 スピードUP', desc: 'まっすぐ玉が もっと はやくなる', max: 20, grow: 5, base: 1200, mul: 1.36 },
-    { id: 'line_beam', parent: 'u_line', x: 41, y: 80, icon: '✴️', label: 'じゅうじビーム', desc: 'まっすぐ玉が ときどき たてよこに ビームを だす', max: 15, grow: 5, base: 5000, mul: 1.42 },
+    { id: 'line_speed', parent: 'u_line', x: 27, y: 73, icon: '🚀', label: 'まっすぐ玉 スピードUP', desc: 'まっすぐ玉が もっと はやくなる', max: 20, grow: 6, step: 1.08, base: 1200, mul: 1.5 },
+    { id: 'line_beam', parent: 'u_line', x: 41, y: 80, icon: '✴️', label: 'じゅうじビーム', desc: 'まっすぐ玉が ときどき たてよこに ビームを だす', max: 15, grow: 5, step: 1.18, first: 0.02, base: 5000, mul: 1.59 },
   ];
   const SKILL_BY_ID = Object.fromEntries(SKILLS.map((k) => [k.id, k]));
+  // 段数ごとの効果量を前計算した表
+  const EFFECT_TABLE = Object.fromEntries(SKILLS.filter((k) => k.step).map((k) => [k.id,
+    Float64Array.from({ length: 1000 }, (_, n) => (k.first ? (n ? k.first * Math.pow(k.step, n - 1) : 0) : Math.pow(k.step, n)))]));
 
   // どく：感染したセルは一定間隔でダメージを受け、世代（gen）が残っていれば隣へ広がる
   const POISON_MAX = 40000;    // 同時に感染できるセル数の上限
@@ -117,13 +123,13 @@
   // かみなり：1個の玉が放電してから次に放電できるまでの秒数（処理量の上限にもなる）
   const THUNDER_COOLDOWN = 0.2;
 
-  const CHAIN_DECAY = 0.8;      // 稲妻が連鎖するたびに破壊半径へ掛ける倍率
-  const CHAIN_KEEP = 0.8;       // 稲妻が次の場所へ連鎖する確率
+  const MAX_THUNDER_COUNT = 24; // 1回の放電で飛ぶ稲妻の本数の上限
+  const MAX_THUNDER_RADIUS = 6; // 落雷点の破壊半径の上限（セル）
   const THUNDER_PER_SEC = 120;  // かみなり玉の放電回数の上限（全体で毎秒）。超える分は1回あたりの威力に上乗せする
   const STORM_INTERVAL = 4;     // てんらい：レベル1での落雷の間隔（秒）
   const BEAM_COOLDOWN = 1;   // じゅうじビーム：1個の玉が次に撃てるまでの秒数
   const CRIT_RADIUS = 1.6, CRIT_DAMAGE = 5;
-  const GOLD_VALUE = 100;       // きんの ピクセルの報酬の倍率
+  const GOLD_VALUE = 100;       // きんの ピクセルの報酬の倍率（レベル1）
   const SPLIT_LIFE = 4;         // ぶんしんが消えるまでの秒数
   const MAX_SPLIT = 150;        // 同時に出せるぶんしんの数
   const RECENT = 64;            // 最近壊れた場所を覚えておく数（ねらいうち・てんらいの行き先）
@@ -211,7 +217,7 @@
 
       this.cells = new Uint8Array(W * H);
       this.mat = new Uint8Array(W * H);
-      this.hp = new Uint32Array(W * H);
+      this.hp = new Float32Array(W * H);
       this.poisoned = new Uint8Array(W * H);
       this.pIdx = new Int32Array(POISON_MAX);
       this.pGen = new Uint8Array(POISON_MAX);
@@ -235,35 +241,56 @@
     get world() { return WORLDS[this.stage % WORLDS.length]; }
     get progress() { return this.softTotal ? 1 - this.softLeft / this.softTotal : 1; }
     get destroyedInWorld() { return this.softTotal - this.softLeft; }
-    get speedMul() { return Math.pow(SPD_STEP, this.skill.spd) * this.travelMul; }
+    /** スキルの現在の効果量（level を渡すと、その段での値） */
+    effect(id, level = this.skill[id]) { return EFFECT_TABLE[id][level]; }
+    /** 1段買うと効果が何倍になるか（画面表示用）。まだ持っていないスキルや、段のないスキルは null */
+    stepGain(id) {
+      const { step, first } = SKILL_BY_ID[id];
+      if (!step || (first && !this.skill[id])) return null;
+      return step;
+    }
+    /** 集めた数による、その種類の玉の威力の倍率 */
+    rankPower(type) { return Math.pow(RANK_POWER, Math.floor(this.owned[type] / BALL_RANK)); }
+    /** 次に威力が上がるまでに必要な玉の数 */
+    toNextRank(type) { return BALL_RANK - this.owned[type] % BALL_RANK; }
+    /** 個数の端数を確率で切り上げる（平均が v になる） */
+    roll(v) { return Math.floor(v + this.random()); }
+
+    get speedMul() { return this.effect('spd') * this.travelMul; }
     get travelMul() { return Math.pow(Math.max(1, Math.sqrt(this.destroyedInWorld) / TRAVEL_REF), TRAVEL_EXP); }
-    get stageHp() { return this.stage === 0 ? 1 : Math.round(STAGE2_HP * Math.pow(STAGE_HP_GROWTH, this.stage - 1)); }
+    get stageHp() { return this.stage === 0 ? 1 : STAGE2_HP * Math.pow(STAGE_HP_GROWTH, this.stage - 1); }
     get stageReward() { return this.stage === 0 ? 1 : STAGE2_REWARD * Math.pow(STAGE_REWARD_GROWTH, this.stage - 1); }
-    get damage() { return Math.round((1 + this.skill.power) * Math.pow(POWER_STEP, this.skill.power)); }
-    get pierceMax() { return 8 + this.skill.pierce_len * 4; }
-    get thunderCount() { return 3 + this.skill.thunder_n; }                   // 1回の放電で飛ぶ稲妻の本数
-    get thunderReach() { return 12 + this.skill.thunder_n * 1.5 + this.skill.thunder_r; } // 稲妻の届く距離（セル）
-    get thunderRadius() { return 1.8 + this.skill.thunder_r * 0.22; }       // 落雷点の破壊半径（セル）
-    get thunderChain() { return this.skill.thunder_chain; }                  // 落雷点から次へ飛び移る回数
-    get thunderDamage() { return this.damage * 2 * this.thunderOverflow; }
+    damage(type) { return this.effect('power') * this.rankPower(type); }
+    get pierceMax() { return 8 * this.effect('pierce_len'); }
+    // 稲妻の本数と範囲は処理量のため上限があり、超えた分は thunderDamage に回す
+    get thunderCount() { return Math.min(MAX_THUNDER_COUNT, 3 * this.effect('thunder_n')); } // 1回の放電で飛ぶ稲妻の本数
+    get thunderReach() { return Math.min(60, 12 * Math.pow(this.effect('thunder_n'), 0.6)); } // 稲妻の届く距離（セル）
+    get thunderRadius() { return Math.min(MAX_THUNDER_RADIUS, 1.8 * this.effect('thunder_r')); } // 落雷点の破壊半径（セル）
+    get thunderChain() { return this.effect('thunder_chain'); }              // 落雷点から次へ飛び移る回数の平均
+    get thunderDamage() {
+      const over = 3 * this.effect('thunder_n') / this.thunderCount * Math.pow(1.8 * this.effect('thunder_r') / this.thunderRadius, 2);
+      return this.damage('thunder') * 2 * this.thunderOverflow * over;
+    }
     /** かみなり玉が多く、放電回数が上限に届くときに威力へ掛ける倍率（1以上） */
     get thunderOverflow() { return Math.max(1, this.owned.thunder / this.thunderCooldown / THUNDER_PER_SEC); }
-    get poisonGen() { return 4 + this.skill.poison_spread * 2; }
-    get poisonTick() { return 0.3 / (1 + this.skill.poison_speed * 0.15); }
-    get thunderCooldown() { return THUNDER_COOLDOWN / (1 + this.skill.thunder_cd * 0.15); }
-    get poisonDamage() { return Math.max(1, Math.ceil(this.damage * 0.5 * (1 + this.skill.poison_power * 0.3))); }
-    get critChance() { return this.skill.crit * 0.01; }
-    get splitChance() { return this.skill.split * 0.004; }
-    get homingChance() { return this.skill.homing * 0.08; }
-    get ghostChance() { return this.skill.pierce_ghost * 0.2; }
-    get beamChance() { return this.skill.line_beam * 0.02; }
-    get beamLength() { return 8 + this.skill.line_beam * 2; }              // ビームの届く距離（セル）
-    get goldChance() { return this.skill.gold * 0.0001; }
-    get accelMax() { return 1 + this.skill.accel * 0.06; }                   // れんぞくヒットで上がる速さの上限（倍）
-    get incomeMul() { return 1 + this.skill.income * 0.05; }
+    get poisonGen() { return Math.min(250, 4 * this.effect('poison_spread')); }
+    get poisonTick() { return 0.3 / this.effect('poison_speed'); }
+    get thunderCooldown() { return THUNDER_COOLDOWN / this.effect('thunder_cd'); }
+    get poisonDamage() { return this.damage('poison') * 0.5 * this.effect('poison_power'); }
+    get critChance() { return Math.min(0.5, this.effect('crit')); }
+    get splitChance() { return this.effect('split'); }
+    get homingChance() { return this.effect('homing'); }
+    get ghostChance() { return this.effect('pierce_ghost'); }
+    get beamChance() { return Math.min(0.8, this.effect('line_beam')); }
+    get beamLength() { return Math.min(80, 8 * Math.pow(1.06, this.skill.line_beam)); } // ビームの届く距離（セル）
+    // きんの ピクセル：効果を「出やすさ」と「価値」に半分ずつ割り振る
+    get goldChance() { return 0.0005 * Math.sqrt(this.effect('gold')); }
+    get goldValue() { return GOLD_VALUE * Math.sqrt(this.effect('gold')); }
+    get accelMax() { return this.effect('accel'); }                          // れんぞくヒットで上がる速さの上限（倍）
+    get incomeMul() { return this.effect('income'); }
 
     ballRadius(type) { return BALLS[type].radius; }
-    ballSpeed(type) { return BALLS[type].speed * (type === 'line' ? 1 + this.skill.line_speed * 0.15 : 1); }
+    ballSpeed(type) { return BALLS[type].speed * (type === 'line' ? this.effect('line_speed') : 1); }
     maxHp(i) { return this.matHp[this.mat[i]]; }
     value(i) { return Math.max(1, Math.round(Math.pow(MATERIALS[this.mat[i]].hp, REWARD_EXP) * this.stageReward)); }
 
@@ -272,7 +299,7 @@
       this.dugBits = new Uint8Array(Math.ceil(W * H / 8)); // 掘ったセルのビット列（保存用。壊すたびに更新する）
       // 地層ごとの耐久値。世界2以降は、柔らかい地層がすぐ終わり硬い地層だけが残るのを避けるため、地層どうしの差を縮める
       const spread = this.stage === 0 ? 1 : LATER_TOUGH_EXP;
-      this.matHp = MATERIALS.map((m) => Math.min(MAX_HP, Math.round(m.hp * Math.pow(m.tough, spread) * this.stageHp)));
+      this.matHp = MATERIALS.map((m) => m.hp * Math.pow(m.tough, spread) * this.stageHp);
       const seed = this.stage * 7919 + 17;
       const R2 = ARENA_R * ARENA_R, C = W / 2;
       let soft = 0;
@@ -374,7 +401,7 @@
       if (reward) {
         let v = this.value(i) * this.incomeMul;
         if (this.skill.gold > 0 && this.random() < this.goldChance) {
-          v *= GOLD_VALUE;
+          v *= this.goldValue;
           if (this.fxEnabled) this.fx.push({ t: 'gold', x, y, v });
         }
         this.recent[this.recentAt] = i;
@@ -433,7 +460,7 @@
     addBall(type) {
       const [cx, cy] = this.randomEmptyCell();
       const a = this.random() * Math.PI * 2;
-      const b = { type, x: cx + 0.5, y: cy + 0.5, dx: Math.cos(a), dy: Math.sin(a), pierce: this.pierceMax, cd: 0, boost: 1, life: Infinity };
+      const b = { type, x: cx + 0.5, y: cy + 0.5, dx: Math.cos(a), dy: Math.sin(a), pierce: this.pierceMax, cd: 0, boost: 1, over: 1, life: Infinity };
       if (type === 'line') {
         // まっすぐ玉は上下左右のいずれかにだけ進む
         const d = (this.random() * 4) | 0;
@@ -469,9 +496,10 @@
       if (x < 0 || y < 0 || x >= W || y >= H || this.cells[y * W + x] === WALL) return 0;
       const r = this.ballRadius(b.type);
       if (b.type === 'poison') this.infect(x + 0.5, y + 0.5, r + 1);
-      let n = this.blast(x + 0.5, y + 0.5, r, this.damage);
+      const dmg = this.damage(b.type) * b.over;
+      let n = this.blast(x + 0.5, y + 0.5, r, dmg);
       if (this.skill.crit > 0 && this.random() < this.critChance) {
-        n += this.blast(x + 0.5, y + 0.5, CRIT_RADIUS, this.damage * CRIT_DAMAGE);
+        n += this.blast(x + 0.5, y + 0.5, CRIT_RADIUS, dmg * CRIT_DAMAGE);
         if (this.fxEnabled) this.fx.push({ t: 'crit', x: x + 0.5, y: y + 0.5 });
       }
       if (b.type === 'normal' && n > 0) {
@@ -500,7 +528,7 @@
 
     /** じゅうじビーム：上下左右の SOFT に、線（HARD）を通り抜けてダメージを与える */
     beam(x, y) {
-      const len = this.beamLength, dmg = this.damage * 2, segs = [];
+      const len = this.beamLength, dmg = this.damage('line') * 2, segs = [];
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         let k = 1;
         for (; k <= len; k++) {
@@ -555,17 +583,17 @@
       const segs = [];   // 演出用の線分 [x0, y0, x1, y1]
       const hits = [];   // 演出用の着弾点 [x, y]
       const reach = this.thunderReach * scale, r = this.thunderRadius * (scale > 1 ? 1.4 : 1), dmg = this.thunderDamage * scale;
-      const count = this.thunderCount * scale;
+      const count = this.roll(this.thunderCount * scale), chainMean = this.thunderChain;
       let n = 0;
       if (sky) { segs.push([...sky, x, y]); n += this.blast(x, y, r * 2, dmg); }
       for (let k = 0; k < count; k++) {
         let sx = x, sy = y;
         let a = (k + this.random()) / count * Math.PI * 2;
-        for (let j = 0; j <= this.thunderChain; j++) {
-          if (j > 0 && this.random() > CHAIN_KEEP) break;
+        const chain = chainMean > 0 ? this.roll(chainMean) : 0;
+        for (let j = 0; j <= chain; j++) {
           const t = this.boltTarget(sx, sy, a, j === 0 ? reach : reach * 0.8);
           if (!t) break;
-          n += this.blast(t[0], t[1], Math.max(1, r * Math.pow(CHAIN_DECAY, j)), dmg);
+          n += this.blast(t[0], t[1], r, dmg);
           segs.push([sx, sy, t[0], t[1]]);
           hits.push(t);
           [sx, sy] = t;
@@ -581,7 +609,7 @@
       for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, Math.ceil(cy + r)); y++) {
         for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, Math.ceil(cx + r)); x++) {
           const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
-          if (dx * dx + dy * dy <= r2) this.addPoison(y * W + x, this.poisonGen);
+          if (dx * dx + dy * dy <= r2) this.addPoison(y * W + x, this.roll(this.poisonGen));
         }
       }
     }
@@ -601,7 +629,7 @@
      */
     advancePoison(dt) {
       if (!this.pCount) return;
-      const dmg = this.poisonDamage, spore = this.skill.poison_spore * 0.015;
+      const dmg = this.poisonDamage, spore = this.effect('poison_spore');
       this.poisonBudget = Math.min(this.pCount, this.poisonBudget + this.pCount * dt / this.poisonTick);
       for (; this.poisonBudget >= 1 && this.pCount > 0; this.poisonBudget--) {
         if (this.poisonAt >= this.pCount) this.poisonAt = 0;
@@ -619,7 +647,7 @@
             // どくの ほうし：少し離れたセルへ飛び移る
             const a = this.random() * Math.PI * 2, d = 4 + this.random() * 16;
             const sx = Math.round(i % W + Math.cos(a) * d), sy = Math.round(((i / W) | 0) + Math.sin(a) * d);
-            if (sx >= 0 && sy >= 0 && sx < W && sy < H) this.addPoison(sy * W + sx, this.poisonGen);
+            if (sx >= 0 && sy >= 0 && sx < W && sy < H) this.addPoison(sy * W + sx, this.roll(this.poisonGen));
           }
         }
         // 壊れたセルはリストから外し、末尾の要素で穴を埋める（次に同じ位置を処理する）
@@ -685,7 +713,8 @@
           if (b.cd > 0) b.cd -= dt;
           b.life -= dt;
           if (b.boost > 1) b.boost = Math.max(1, b.boost - dt * 0.25); // 当たらない間は少しずつ元の速さへ戻る
-          const dist = base * this.ballSpeed(b.type) * b.boost;
+          const want = base * this.ballSpeed(b.type) * b.boost, dist = Math.min(want, MAX_BALL_SPEED * dt);
+          b.over = want / dist;
           const steps = Math.max(1, Math.ceil(dist / 0.7));
           const d = dist / steps;
           for (let s = 0; s < steps; s++) this.stepBall(b, d);
@@ -696,7 +725,7 @@
         }
         if (this.skill.storm > 0) {
           this.stormTimer += dt;
-          const every = STORM_INTERVAL / (1 + (this.skill.storm - 1) * 0.3);
+          const every = STORM_INTERVAL / this.effect('storm');
           while (this.stormTimer >= every) { this.stormTimer -= every; this.storm(); }
         }
         this.thunderTokens = Math.min(8, this.thunderTokens + THUNDER_PER_SEC * dt);
@@ -754,7 +783,7 @@
 
     cost(id) {
       const d = this.def(id);
-      const off = this.isBall(id) ? Math.pow(0.97, this.skill.discount) : 1; // おとくいさま
+      const off = this.isBall(id) ? this.effect('discount') : 1; // おとくいさま
       return Math.floor(d.base * off * Math.pow(d.mul, this.count(id) - (id === 'normal' ? START_BALLS : 0)));
     }
 
@@ -826,7 +855,7 @@
   // nextMilestone はコンストラクタ内の buildStage より後で初期化する必要があるため、プロトタイプに既定値を置く
   Game.prototype.nextMilestone = 0;
 
-  const api = { Game, BALLS, BALL_IDS, SKILLS, WORLDS, MATERIALS, W, H, ARENA_R, ART_UNIT, EMPTY, SOFT, HARD, WALL };
+  const api = { Game, BALLS, BALL_IDS, BALL_RANK, RANK_POWER, SKILLS, WORLDS, MATERIALS, W, H, ARENA_R, ART_UNIT, EMPTY, SOFT, HARD, WALL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DotCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
